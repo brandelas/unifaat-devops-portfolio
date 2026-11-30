@@ -1,12 +1,12 @@
-# Evidências pendentes
+# Evidências — Aula 09
 
-Guardar aqui as capturas reais após executar as etapas correspondentes. Não fabricar imagens nem registrar uma execução local como execução do GitHub Actions.
+Capturas reais, feitas em 30/11/2026.
 
-- `ecr-console.png`: repositório `technova-api` e tags SHA, `latest` e semver no ECR.
-- `ai-review-comment.png`: comentário do workflow em um PR com achados.
-- `ecr-push-ok.png`: saída do script ou execução verde do workflow ECR.
-- `quality-gate-block.png`: execução do PR mostrando o job `ai-review` bloqueado por CRITICAL.
+| Arquivo | Evidência |
+|---|---|
+| `ecr-console.png` | Repositório `technova-api` no console do Amazon ECR (`us-east-1`) com as tags `sha-f5121b9`, `latest`, `1.0.0`, `1.0` e `1` |
+| `ecr-push-ok.png` | Fim da execução do `ecr-push.sh` listando as cinco tags publicadas |
+| `ai-review-comment.png` | Comentário do AI Review no PR #4 (0 CRITICAL, 3 WARNING) e checks aprovados |
+| `quality-gate-block.png` | PR #5 de demonstração bloqueado por um CRITICAL (`eval` com valor fictício); fechado sem merge |
 
-Para obter as capturas de AI Review e quality gate, será necessário publicar a branch revisada e abrir um PR de teste. O AI Review roda automaticamente nesse PR; o workflow ECR permanece manual e não será acionado pelo PR. Use apenas valores fictícios no teste CRITICAL e retire o código de teste depois. Antes da captura do ECR, confirme no console que o repositório e as tags ainda estão presentes.
-
-Não criar imagens ilustrativas como se fossem evidências de execução.
+O workflow manual de publicação no ECR pelo GitHub Actions não foi executado; a publicação foi feita pelo script local, que é o fluxo principal do laboratório.
