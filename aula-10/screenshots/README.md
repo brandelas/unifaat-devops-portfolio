@@ -1,12 +1,12 @@
-# Evidências pendentes — Aula 10
+# Evidências — Aula 10
 
-Guardar aqui apenas capturas reais, feitas depois de executar cada etapa. Não fabricar imagens nem apresentar validação local como execução no GitHub Actions ou na AWS.
+Capturas reais, feitas em 30/11/2026 no AWS Academy Learner Lab (`us-east-1`).
 
-| Arquivo | O que deve aparecer |
+| Arquivo | Evidência |
 |---|---|
-| `plan-pr-comment.png` | Comentário do `terraform-plan.yml` em um PR que altera `aula-10/terraform/` |
-| `apply-success.png` | Execução verde do `terraform-apply.yml` após o merge, com os outputs |
-| `cd-pipeline-green.png` | `cd.yml` com lint → test → build-push → deploy verdes |
-| `health-check-pass.png` | Log do step "Health check pos-deploy" com `Health check OK (HTTP 200)` |
+| `plan-pr-comment.png` | Comentário do `terraform-plan.yml` no PR #7: fmt, validate e plan com sucesso; todos os checks aprovados |
+| `apply-success.png` | Step "Outputs" do `terraform-apply.yml` após o merge do PR #7 (IP público, ID da instância e VPC) |
+| `cd-pipeline-green.png` | `cd.yml` após o merge do PR #8: ESLint → Jest → build/push no ECR → deploy, com status Success |
+| `health-check-pass.png` | Step "Health check pos-deploy": `Health check OK (HTTP 200)` e resposta `{"status":"ok"}` |
 
-Antes de capturar, confira que nenhum print mostra credenciais, o conteúdo dos secrets, a chave SSH ou o Account ID completo.
+O rollback (`docs/runbook-rollback.md`) não foi executado. A infraestrutura foi criada apenas para a validação e deve ser removida com `terraform destroy` ao fim da sessão.
