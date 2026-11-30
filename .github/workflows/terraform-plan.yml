@@ -1,0 +1,162 @@
+name: Terraform Plan (Aula 10)
+
+# GitOps: todo PR que altera a infraestrutura da Aula 10 recebe o plan como
+# comentario. O PR so deve ser mergeado com fmt, validate e plan validos.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'aula-10/terraform/**.tf'
+      - 'aula-10/terraform/**.tfvars'
+      - '.github/workflows/terraform-plan.yml'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: terraform-plan-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  AWS_REGION: us-east-1
+  TF_WORKING_DIR: ./aula-10/terraform
+  TF_IN_AUTOMATION: 'true'
+  TF_INPUT: 'false'
+  TF_VAR_ec2_public_key: ${{ vars.EC2_PUBLIC_KEY }}
+
+jobs:
+  terraform-plan:
+    name: terraform plan
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ env.TF_WORKING_DIR }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Learner Lab: nao ha OIDC provider nem roles IAM proprias; usamos as 3
+      # credenciais temporarias da sessao, guardadas como GitHub Secrets.
+      - name: Configurar credenciais AWS (Learner Lab)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.7.0
+          terraform_wrapper: false
+
+      - name: Terraform fmt
+        id: fmt
+        run: terraform fmt -check -recursive -no-color
+
+      - name: Terraform Init (backend S3 da Aula 05)
+        id: init
+        run: |
+          terraform init -no-color \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="dynamodb_table=${{ vars.TF_LOCK_TABLE }}"
+
+      - name: Terraform Validate
+        id: validate
+        run: terraform validate -no-color
+
+      - name: Terraform Plan
+        id: plan
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          terraform plan -no-color -input=false -out=tfplan 2>&1 | tee plan.txt
+
+      - name: Detectar destruicao de recursos
+        id: destroy
+        if: steps.plan.outcome == 'success'
+        run: |
+          if grep -Eq 'Plan: [0-9]+ to add, [0-9]+ to change, [1-9][0-9]* to destroy' plan.txt; then
+            echo "has_destroy=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::O plan remove recursos. Revise com atencao antes do merge."
+          else
+            echo "has_destroy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Atualiza o mesmo comentario a cada novo push no PR (sem duplicar).
+      - name: Comentar plan no PR
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        env:
+          PLAN_FILE: ${{ env.TF_WORKING_DIR }}/plan.txt
+          FMT_OUTCOME: ${{ steps.fmt.outcome }}
+          VALIDATE_OUTCOME: ${{ steps.validate.outcome }}
+          PLAN_OUTCOME: ${{ steps.plan.outcome }}
+          HAS_DESTROY: ${{ steps.destroy.outputs.has_destroy }}
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- terraform-plan-aula-10 -->';
+            let plan = fs.existsSync(process.env.PLAN_FILE)
+              ? fs.readFileSync(process.env.PLAN_FILE, 'utf8')
+              : 'plan.txt nao foi gerado (veja o log do job).';
+            const max = 60000;
+            if (plan.length > max) {
+              plan = '... (saida truncada; veja o log completo)\n' + plan.slice(-max);
+            }
+            const icon = (s) => (s === 'success' ? '✅' : s === 'skipped' || !s ? '⏭️' : '❌');
+            const body = [
+              marker,
+              '### Terraform Plan — Aula 10',
+              '',
+              '| Etapa | Resultado |',
+              '|---|---|',
+              `| fmt | ${icon(process.env.FMT_OUTCOME)} ${process.env.FMT_OUTCOME} |`,
+              `| validate | ${icon(process.env.VALIDATE_OUTCOME)} ${process.env.VALIDATE_OUTCOME || 'skipped'} |`,
+              `| plan | ${icon(process.env.PLAN_OUTCOME)} ${process.env.PLAN_OUTCOME || 'skipped'} |`,
+              '',
+              process.env.HAS_DESTROY === 'true'
+                ? '> ⚠️ **Este plan destroi recursos.** Exige revisao humana explicita antes do merge.'
+                : '',
+              '<details><summary>Mostrar plan</summary>',
+              '',
+              '```',
+              plan,
+              '```',
+              '',
+              '</details>',
+              '',
+              `*Workflow: [${context.workflow} #${context.runNumber}](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})*`,
+            ].join('\n');
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              per_page: 100,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }
+
+      - name: Falhar se o plan falhou
+        if: steps.plan.outcome == 'failure'
+        run: |
+          echo "terraform plan falhou. O PR nao deve ser mergeado."
+          exit 1

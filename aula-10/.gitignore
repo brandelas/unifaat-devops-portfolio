@@ -1,0 +1,6 @@
+terraform/.terraform/
+terraform/backend.config
+terraform/tfplan
+terraform/plan.txt
+*.tfvars
+*.pem
