@@ -1,0 +1,170 @@
+name: CD Pipeline (Aula 10)
+
+# Continuous Deployment: todo push na main que altera a API passa por
+# lint -> test -> build/push (Amazon ECR) -> deploy Recreate na EC2 -> health check.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'aula-10/technova-api/**'
+      - '.github/workflows/cd.yml'
+  # Reexecucao manual (ex.: credenciais do Lab expiraram no meio do pipeline).
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-aula-10
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REPOSITORY: technova-api
+  APP_DIR: aula-10/technova-api
+
+jobs:
+  lint:
+    name: ESLint
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ env.APP_DIR }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: aula-10/technova-api/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+
+  test:
+    name: Jest
+    needs: lint
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ env.APP_DIR }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: aula-10/technova-api/package-lock.json
+      - run: npm ci
+      - run: npm run test:ci
+
+  build-push:
+    name: Build e push no Amazon ECR
+    needs: [lint, test]
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.tags.outputs.image_tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar credenciais AWS (Learner Lab)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login no Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Garantir repositorio ECR (idempotente)
+        run: |
+          if ! aws ecr describe-repositories --repository-names "$ECR_REPOSITORY" --region "$AWS_REGION" >/dev/null 2>&1; then
+            aws ecr create-repository --repository-name "$ECR_REPOSITORY" --region "$AWS_REGION" >/dev/null
+          fi
+
+      - name: Definir tags
+        id: tags
+        run: echo "image_tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Build (multi-stage) e push
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          IMAGE_TAG: ${{ steps.tags.outputs.image_tag }}
+        run: |
+          set -euo pipefail
+          image="$REGISTRY/$ECR_REPOSITORY"
+          docker build \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            -t "$image:$IMAGE_TAG" -t "$image:latest" "$APP_DIR"
+          docker push "$image:$IMAGE_TAG"
+          docker push "$image:latest"
+
+  deploy:
+    name: Deploy Recreate na EC2
+    needs: build-push
+    runs-on: ubuntu-latest
+    # Environment: permite adicionar "Required reviewers" (Continuous Delivery)
+    # e mostra o historico na aba Deployments.
+    environment: production
+    steps:
+      - name: Deploy via SSH (login ECR -> stop -> rm -> pull -> run)
+        uses: appleboy/ssh-action@v1
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          IMAGE_TAG: ${{ needs.build-push.outputs.image_tag }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME || 'ec2-user' }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          envs: AWS_ACCESS_KEY_ID,AWS_SECRET_ACCESS_KEY,AWS_SESSION_TOKEN,AWS_ACCOUNT_ID,IMAGE_TAG
+          script: |
+            set -euo pipefail
+            REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.us-east-1.amazonaws.com"
+            IMAGE="$REGISTRY/technova-api:$IMAGE_TAG"
+
+            echo "Login no Amazon ECR (antes do pull)..."
+            aws ecr get-login-password --region us-east-1 \
+              | docker login --username AWS --password-stdin "$REGISTRY"
+
+            echo "Recreate: parando e removendo o container atual..."
+            docker stop technova-api || true
+            docker rm technova-api || true
+
+            echo "Pull de $IMAGE"
+            docker pull "$IMAGE"
+
+            echo "Subindo nova versao..."
+            docker run -d \
+              --name technova-api \
+              -p 3000:3000 \
+              --restart unless-stopped \
+              -e NODE_ENV=production \
+              -e GIT_SHA="$IMAGE_TAG" \
+              "$IMAGE"
+
+            docker ps --filter name=technova-api
+            docker image prune -f
+
+      - name: Health check pos-deploy
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          echo "Aguardando a aplicacao iniciar..."
+          sleep 10
+          for i in $(seq 1 20); do
+            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://${EC2_HOST}:3000/health" || echo "000")
+            if [ "$HTTP_CODE" = "200" ]; then
+              echo "Health check OK (HTTP $HTTP_CODE)"
+              curl -s "http://${EC2_HOST}:3000/health"; echo
+              exit 0
+            fi
+            echo "Tentativa $i/20 - HTTP $HTTP_CODE - aguardando 5s..."
+            sleep 5
+          done
+          echo "::error::Health check falhou apos 20 tentativas. Siga aula-10/docs/runbook-rollback.md."
+          exit 1
