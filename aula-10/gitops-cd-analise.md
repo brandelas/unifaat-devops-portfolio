@@ -1,6 +1,6 @@
 # Aula 10 — Análise: Terraform GitOps e Pipeline CD
 
-> **Status de execução:** os workflows, o Terraform e a documentação desta pasta foram escritos e validados **apenas estaticamente** (sintaxe YAML, sintaxe dos scripts, ESLint/sintaxe da API). Até o momento, **nenhum** `terraform plan`/`apply` foi executado no GitHub Actions ou no AWS Academy Learner Lab, e nenhum deploy foi realizado. As evidências reais ficam em `screenshots/` depois da execução.
+> **Status de execução:** fluxo executado em 30/11/2026 no AWS Academy Learner Lab. O PR #7 recebeu o plan como comentário e o merge aplicou a infraestrutura; o PR #8 disparou o pipeline CD, que publicou a imagem no ECR, fez o deploy Recreate na EC2 e passou no health check (HTTP 200). O rollback está documentado, mas não foi executado. Evidências em `screenshots/`.
 
 ## 1. Fluxo GitOps: plan no PR, apply no merge
 

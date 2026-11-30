@@ -20,7 +20,7 @@ Portfólio de atividades da disciplina, do Git e Docker à infraestrutura como c
 | [07](aula-07/) | API de reserva de salas e Spec-Driven | API integrada e validada localmente; sessão Kiro e relato pessoal pendentes |
 | [08](aula-08/) | GitHub Actions, lint, testes e Docker | Pipeline verificada; secret `AWS_REGION` e evidências reais registrados |
 | [09](aula-09/) | Amazon ECR e AI Review no CI/CD | Publicação no ECR (Learner Lab) validada; AI Review (PR #4) e quality gate bloqueando CRITICAL (PR #5) com evidências reais |
-| [10](aula-10/) | Terraform GitOps (plan no PR, apply no merge) e pipeline CD com deploy na EC2 | Workflows, Terraform e documentação implementados; validação apenas estática; execução no Actions/Learner Lab e capturas pendentes |
+| [10](aula-10/) | Terraform GitOps (plan no PR, apply no merge) e pipeline CD com deploy na EC2 | Executado no Learner Lab: plan no PR #7, apply no merge, CD do PR #8 com deploy e health check HTTP 200; rollback não executado |
 
 ## Projeto integrador — Moodle Docker AWS Challenge (Aulas 11–15 e Prova P2)
 
