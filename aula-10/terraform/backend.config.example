@@ -1,0 +1,5 @@
+# Copie para backend.config (ignorado pelo Git) e ajuste com o bucket e a
+# tabela de lock criados na Aula 05 (aula-05-backend/).
+# Uso: terraform init -backend-config=backend.config
+bucket         = "technova-terraform-state-XXXXXXXX"
+dynamodb_table = "technova-terraform-locks"
