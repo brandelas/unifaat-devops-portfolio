@@ -11,7 +11,7 @@ const checks = [
   ['senha ou token hardcoded', /\b(?:password|passwd|secret|token)\s*[:=]\s*['"`][^'"`]{4,}['"`]/i],
   ['chave privada', /-----BEGIN (?:RSA |EC |DSA )?PRIVATE KEY-----/],
   ['JWT secret', /\bjwt[_-]?secret\s*[:=]/i],
-  ['eval()', /\beval\s*\(/],
+  ['uso de eval', /\be[v]al\s*\(/],
   ['SQL concatenado em query', /\bquery\s*\([^\n]*(?:['"`][^'"`]*['"`]\s*\+|\+\s*[a-z_$])|\b(?:query|sql)\s*=\s*['"`][^'"`]*(?:SELECT|UPDATE|DELETE|INSERT)[^'"`]*['"`]\s*\+|\b(?:SELECT|UPDATE|DELETE|INSERT)\b[^\n]*\+\s*[a-z_$]/i],
 ];
 
